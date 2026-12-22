@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Night Operator · Voice 2</title>
+<link rel="stylesheet" href="/voice.css">
+<script defer src="/voice.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="mic" viewBox="0 0 24 24"><rect x="8.5" y="2" rx="3.5" width="7" height="13"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/></symbol>
+ <symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m5-8v12M12 2v20m5-16v12m5-8v4"/></symbol>
+ <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+ <symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m-6 0 6-6"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+ <symbol id="phone" viewBox="0 0 24 24"><path d="M4 3 8 2l3 6-3 2q2 4 6 6l2-3 6 3-1 4q-1 3-5 1Q5 17 3 8 1 4 4 3Z"/></symbol>
+ <symbol id="piano" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2.5"/><path d="M5 9h.1m3 0h.1m3 0h.1m3 0h.1m3 0h.1M6 12h.1m3 0h.1m3 0h.1m3 0h.1m3 0h.1M8 15h8"/></symbol>
+</svg>
+<header>
+ <div class="brand"><svg><use href="#wave"/></svg>Night Service</div>
+ <nav aria-label="Call settings">
+  <button id="audio" aria-label="Sound on" aria-pressed="true"><svg><use href="#volume"/></svg><span>Sound on</span></button>
+  <button id="how">How to play</button>
+ </nav>
+</header>
+<main>
+ <section class="poster"><!--STATION--><div class="heading">
+   <div class="over">A telephone play &nbsp; / &nbsp; 02</div><h1>The Night<br><i>Operator</i></h1>
+ </div></section>
+ <div class="panel">
+  <section class="desk">
+   <div class="topline">
+    <span class="over" id="label" role="status">Incoming call</span>
+    <span id="time">23:59</span>
+   </div>
+   <div id="lines" aria-live="polite"><p id="line">Every midnight, the station bell rings and Mira forgets you. Can you make her remember?</p></div>
+   <div id="count" hidden aria-label="Countdown">
+    <span>5</span><span>4</span><span>3</span><span>2</span><span>1</span>
+   </div>
+   <div id="start">
+    <button class="primary" id="call"><svg><use href="#mic"/></svg><span>Talk to Mira</span></button>
+    <button class="chip" id="type"><svg><use href="#piano"/></svg>Type instead</button>
+   </div>
+   <div id="controls" hidden>
+    <div id="actions"></div>
+    <p id="heard" hidden></p>
+    <form id="form" hidden>
+      <input id="utterance" autocomplete="off" aria-label="Your reply" placeholder="Type your reply…" maxlength="240">
+      <button id="send" aria-label="Send reply"><svg><use href="#arrow"/></svg></button>
+    </form>
+    <div id="buttons">
+     <button id="listen"><svg><use href="#mic"/></svg><span>Mic on</span></button>
+     <button id="repeat">Repeat</button>
+     <button id="end"><svg><use href="#phone"/></svg>Hang up</button>
+    </div>
+   </div>
+   <p id="note" class="small"></p>
+   <p id="problem" role="alert" hidden></p>
+  </section>
+  <aside>
+   <div class="ticket">
+    <div class="ticketTop"><div class="over">Night service</div><span class="serial">N° 0001</span></div>
+    <div class="stub"><div><small>STATION</small><strong id="stage">The night desk</strong></div><div><small>LOOP</small><strong id="loop">01</strong></div></div>
+    <div class="perforation"></div>
+    <div class="ink"><small>WORD ON HER HAND</small><b id="word">—</b></div>
+    <div class="bottom"><div id="barcode"></div><span>✦</span></div>
+    <span id="stamp" hidden></span>
+   </div>
+  </aside>
+ </div>
+ <footer>
+   <span id="mode">Browser rehearsal · No phone call</span>
+   <button id="reset" hidden>Clear &amp; restart</button>
+ </footer>
+</main>
+<dialog id="help">
+ <h2>How to play</h2>
+ <p>Use headphones so Mira doesn’t hear her own countdown. Choose <b>Talk to Mira</b>, allow the microphone and wait for “Listening”. Try a word like “lantern”. Make up a reason she wrote it on her hand.</p>
+ <p>When she counts down, say your word between five and two. If you miss it, try again. You can also tap the word or press <b>0</b>. Choose the train or the desk.</p>
+ <p>Tap <b>9</b> to keep the word and your choice in this browser for up to a day. Call back for a morning scene. Answer once or use <b>Clear &amp; restart</b> to erase it. Without saving, hanging up ends this story.</p>
+ <p>Use fictional details. Your browser’s speech service may process audio remotely. This app sends text to Gemini for improvisation and keeps no audio recordings. You can play entirely by typing.</p>
+ <label for="lang">Speech recognition</label>
+ <select id="lang"><option value="en-IN">English (India)</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select>
+ <button class="primary" id="closeHelp">Back to the desk</button>
+</dialog>
+</body></html>

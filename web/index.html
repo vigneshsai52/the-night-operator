@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Night Operator · A telephone play</title>
+<style>/*STYLE*/</style></head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="handset" viewBox="0 0 24 24"><path d="M4 3 8 2l3 6-3 2q2 4 6 6l2-3 6 3-1 4q-1 3-5 1Q5 17 3 8 1 4 4 3Z"/></symbol>
+<symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 8q4 4 0 8M19 5q7 7 0 14"/></symbol>
+<symbol id="mute" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3ZM16 9l6 6m-6 0 6-6"/></symbol>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m5-8v12M12 2v20m5-16v12m5-8v4"/></symbol>
+</svg>
+<header><div class="brand"><svg><use href="#wave"/></svg>Night Service</div>
+<nav><button id="audio"><svg><use href="#volume"/></svg><span>Sound on</span></button><button id="how">How to play</button><button id="watch" hidden>Live view</button></nav></header>
+<main>
+<section class="poster"><!--STATION--><div class="heading"><div class="over">A telephone play &nbsp; / &nbsp; 01</div><h1>The Night<br><i>Operator</i></h1></div></section>
+<div class="panel">
+<section class="desk">
+<div class="topline"><span class="over" id="label">Incoming call</span><span id="time">23:59</span></div>
+<div id="lines" aria-live="polite"><p id="line">Every midnight, the station bell rings and Mira forgets you. Can you make her remember?</p></div>
+<div id="actions"></div>
+<form id="form" hidden><input id="utterance" autocomplete="off" aria-label="Your reply" placeholder="Type your reply…" maxlength="160"><button id="send" aria-label="Send reply"><svg><use href="#arrow"/></svg></button></form>
+<p id="note" class="small"></p>
+</section>
+<aside><div class="ticket"><div class="ticketTop"><div class="over">Night service</div><span class="serial">N° 0001</span></div>
+<div class="stub"><div><small>STATION</small><strong id="stage">Night desk</strong></div><div><small>LOOP</small><strong id="loop">01</strong></div></div>
+<div class="perforation"></div>
+<div class="ink"><small id="inkLabel">WORD ON HER HAND</small><b id="word">—</b></div>
+<div class="bottom"><div id="barcode"></div><span>✦</span></div>
+</div></aside>
+</div>
+<footer><span id="mode">Browser rehearsal · Scripted responses</span><button id="reset" hidden>↺ &nbsp; Clear &amp; restart</button></footer>
+</main>
+<dialog id="help"><h2>How to play</h2>
+<p>Pick up, then type a word or choose a suggestion. Tell Mira why it’s written on her hand.</p>
+<p>When she counts down, interrupt before one. Then decide whether she boards the train. Save the word to hear a different opening on your next call.</p>
+<p>The rehearsal uses browser speech if available, timed text and local rules. It needs no microphone or account. The phone version uses Twilio and an AI actor. Use a fictional word and keep personal details out of the story.</p>
+<p>On a phone, say the word during the count or press <b>0</b>. Press <b>#</b> to repeat or <b>✱</b> to clear memory and restart.</p>
+<button class="primary" id="closeHelp">Back to the desk</button></dialog>
+<dialog id="unlock"><h2>Watch a phone call</h2><p>Enter the server’s monitor key. This view shows only recent events and timing.</p>
+<form id="login"><input type="password" id="secret" placeholder="Monitor key" autocomplete="off" required aria-label="Monitor key"><button class="primary">Connect</button></form>
+<p id="loginStatus" role="alert"></p><button id="cancelLogin">Cancel</button></dialog>
+<script>/*APP*/</script>
+</body></html>
