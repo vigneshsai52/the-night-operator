@@ -68,11 +68,32 @@ The default model is Gemini 3.5 Flash-Lite. The alternate is Gemini 3.1 Flash-Li
 
 The local browser rehearsal cannot establish that a phone call works. For live voice, complete [Twilio ConversationRelay onboarding](https://www.twilio.com/docs/voice/conversationrelay/onboarding). Configure an inbound voice number on an eligible account. Check provider rates and credit limits before dialing.
 
-1. Configure GEMINI_API_KEY, PUBLIC_ORIGIN, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and MEMORY_SECRET in private deployment settings. Use a unique random memory secret at least 32 characters long. MONITOR_KEY is optional and should use a separate random value. PUBLIC_ORIGIN must be your exact lowercase HTTPS origin with no path or trailing slash. Set MEMORY_DB to a file on a writable persistent volume.
+1. Configure GEMINI_API_KEY, PUBLIC_ORIGIN, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and MEMORY_SECRET in private deployment settings. Use a unique random memory secret at least 32 characters long. MONITOR_KEY is optional and should use a separate random value. PUBLIC_ORIGIN must be your exact lowercase HTTPS origin with no path or trailing slash. For SQLite, set MEMORY_DB to a file on a writable persistent volume. On Render follow the steps below.
 2. Run `node mira-v2/start.mjs phone` from the original project root or `npm run phone` inside this folder. The default port is 3000. Stop the previous service on that port first. The Dockerfile launches phone mode and needs runtime environment variables. Use a single running instance so that the webhook ticket and its WebSocket reach the same process.
 3. Serve the phone service through a public HTTPS origin supporting WebSockets. Configure the number to send incoming calls by HTTP POST to the /voice path. Check /health and /sounds/clock.wav. Health reports configuration only. A successful live call is the acceptance test.
 4. Call from a phone and test the timing using your voice. Press 9 to opt in, hang up and call again with the same caller ID. The optional **Live view** on the phone service uses MONITOR_KEY to display recent events. Keep keys and phone numbers out of screenshots.
 5. For a demo, show the actual phone call early. Demonstrate the spoken interruption, the caller’s decision and the return scene. Show an AI response in the event view. Clearly identify any fallback. Keep the submitted public video under three minutes.
+
+## Render deployment
+
+Use a single Docker Web Service on the `mira-render` branch. Leave the Docker command empty. Set `HOST=0.0.0.0`, `PORT=10000` and HTTP health check path `/health`. Render provides the app's public HTTPS URL via `RENDER_EXTERNAL_URL`. Leave `PUBLIC_ORIGIN` unset unless using a custom domain. An old tunnel URL will break Twilio signature verification.
+
+For a public scripted preview on Render, set `ALLOW_RENDER_PREVIEW=true` with all three provider credentials absent. The root page plays in the browser. In preview, `/health` says `rehearsal` and `POST /voice` returns 503. No provider keys enter the page. For phone mode, add all the following private values together in Render's Environment tab and deploy.
+
+| Variable | Source |
+| --- | --- |
+| GEMINI_API_KEY | Google AI Studio |
+| TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN | The Twilio account that owns the incoming number |
+| MEMORY_SECRET | A private, stable random value of at least 32 characters. Changing this breaks lookup of existing tickets. |
+| UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN | A dedicated Upstash Redis database's HTTPS REST endpoint and **write** token. Choose the Free plan and a nearby region for testing. |
+
+Store each value in its own variable. Optionally set a separate MONITOR_KEY for the live event view. Skip the local file's HOST, PORT and PUBLIC_ORIGIN values. Keep secrets in the service dashboard and out of screenshots, the browser URL and source control.
+
+The public health endpoint supports GET and HEAD and makes no calls to paid APIs. A value of `configured` means the phone settings passed startup checks. Verify access to providers with a real call. Set the Twilio number's inbound webhook to the Render HTTPS address with `/voice` appended, method POST. Set up the number only after checking the deployment you want to use. Check that the word and ending survive a second call from the same caller ID after pressing 9. Complete the morning scene and verify a third call starts fresh.
+
+On Render, the database stores a keyed caller identifier, fictional word and ending only after a caller opts in. Redis expires each record after 24 hours, even while the service sleeps. The server waits for a write acknowledgement before confirming a save. If a lookup fails the story can continue without offering to save. A phone caller can press star to clear the ticket. The browser rehearsal has separate memory.
+
+For monitoring, use an HTTPS keyword check of `/health` alerting when `configured` is absent. Only turn this on for a configured phone deployment. Free hosting can sleep. Frequent checks consume the workspace's shared free hours. Confirm remaining hours and usage by other services before enabling regular monitoring. A check cannot establish that a live conversation works.
 
 ## Architecture
 

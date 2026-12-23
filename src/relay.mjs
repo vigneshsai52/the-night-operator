@@ -1,5 +1,5 @@
 import {reason,MODELS} from './actor.mjs';
-import {begin, needsAI, play, reminder} from './story.mjs';
+import {begin, clean, needsAI, play, reminder} from './story.mjs';
 
 export function countMark(fragment) {
   const text=String(fragment||'').replace(/<[^>]*>/g,' ').toLowerCase();
@@ -19,7 +19,7 @@ export function spokenText(line) {
 export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.now,
   maxMs=240000, idleMs=14500, maxTurns=28, cueDelayMs=720}) {
   let state, job, cutAt=null, mark, timer, closed=false, turns=0, nudged=false, failures=0;
-  const remember=Boolean(key && memory);
+  let remember=Boolean(key && memory), loading=null, changing=false;
   const hardStop = setTimeout(finish,maxMs);
   hardStop.unref?.();
   function cancel(){
@@ -64,18 +64,35 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
     deliver(reminder(state),state.stage==='count'?'bell':'','nudge');
   }
   function start() {
-    let saved=null;
-    try { if (remember) saved=memory.get(key); } catch {report({event:'memory unavailable'});}
-    deliver(begin(saved),'',saved?'return call':'connected');
+    const welcome = saved => {
+      if(!closed) deliver(begin(saved),'',saved?'return call':'connected');
+    };
+    const offline = () => {
+      remember=false;
+      if(!closed) report({event:'memory unavailable'});
+      welcome(null);
+    };
+    try {
+      const saved=remember ? memory.get(key) : null;
+      if(!saved?.then) return welcome(saved);
+      loading=saved.then(welcome,offline).finally(()=>{loading=null;});
+      return loading;
+    } catch {offline();}
   }
   async function receive(m){
+    if(loading) await loading;
     if(closed || !state || !m || typeof m!=='object') return;
+    const revoke=(m.type==='dtmf' && m.digit==='*') ||
+      (m.type==='prompt' && m.last===true && typeof m.voicePrompt==='string' &&
+        /^(delete my memory|start over)$/.test(clean(m.voicePrompt)));
+    // Finishing an opt-in waits for storage. Only a revocation can supersede it.
+    if(changing && !revoke) return;
     if(m.type==='error'){
       report({event:'relay error',code:String(m.code||'').replace(/[^0-9]/g,'').slice(0,6)});
       if(++failures>=3) finish();
       return;
     }
-    if(state.stage==='done' && !(m.type==='dtmf' && m.digit==='*')) return;
+    if(state.stage==='done' && !revoke) return;
     if(m.type==='interrupt'){
       cancel();
       mark=state.stage==='count' ? countMark(m.utteranceUntilInterrupt) : '';
@@ -118,14 +135,22 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
       }finally{clearTimeout(tick)}
     }
     if(closed || current.signal.aborted || job!==current) return;
-    job=null;
     const r=play(state,e,ai,remember);
-    try {
-      if(r.effect==='save') memory.save(key,r.next);
-      if(r.effect==='erase' && remember) memory.erase(key);
-    } catch {
-      return deliver({...state,stage:'done',line:"I can't change the register. Any old entry expires within a day."},'','memory unavailable');
+    if(r.effect && memory && key) {
+      changing=true;
+      try {
+        if(r.effect==='save') await memory.save(key,r.next);
+        if(r.effect==='erase') await memory.erase(key);
+      } catch {
+        if(closed || job!==current) return;
+        job=null;
+        return deliver({...state,stage:'done',line:"I can't confirm the change. Any entry expires within a day. Press star to try clearing it."},'','memory unavailable');
+      } finally {
+        if(job===current || !job) changing=false;
+      }
+      if(closed || job!==current) return;
     }
+    job=null;
     deliver(r.next,r.sound,r.effect || 'response',{source,serverMs:now()-t,...diagnostics});
   }
   return {start,receive,close};

@@ -31,6 +31,15 @@ async function main(){
     console.error('Use voice, phone, check or compare.');process.exitCode=1;return;
   }
   const env={...(existsSync('.env')?parseEnv(readFileSync('.env','utf8')):{}),...process.env};
+  // Explicit deployment preview. No credentials are required or used, and /voice
+  // stays closed. Adding the phone credentials activates normal strict checks.
+  if(mode==='phone' && env.ALLOW_RENDER_PREVIEW==='true' && env.RENDER==='true' &&
+     ![env.TWILIO_AUTH_TOKEN,env.TWILIO_ACCOUNT_SID,env.GEMINI_API_KEY].some(Boolean)) {
+    const {createApp,settings}=await import('./src/server.mjs');
+    const port=Number(env.PORT||10000);
+    serve(createApp(settings({})),port,'0.0.0.0','Browser rehearsal on port '+port+'. Phone calls disabled until configured.');
+    return;
+  }
   const act=loadActor(env);
   if(mode==='check'){
     if(await probe(act)!=='ok')process.exitCode=1;
@@ -52,7 +61,8 @@ async function main(){
     const cfg=settings(env);
     if(!cfg.ready)throw Error('phone_settings');
     const port=Number(env.PORT||3000);
-    serve(createApp(cfg,{act}),port,env.HOST||'127.0.0.1','Twilio webhook on port '+port+'. Verify the phone connection with a live call.');
+    const host=env.RENDER==='true' ? '0.0.0.0' : (env.HOST||'127.0.0.1');
+    serve(createApp(cfg,{act}),port,host,'Twilio webhook on port '+port+'. Memory backend: '+(cfg.redis?'Upstash':'SQLite')+'. Verify the phone connection with a live call.');
     return;
   }
   const {createStudio}=await import('./voice.mjs');
@@ -60,6 +70,7 @@ async function main(){
 }
 main().catch(e=>{
   if(e.message==='wrong_key')console.error('Check GEMINI_API_KEY in the .env in your current project directory. Never paste the key into chat.');
+  else if(e.message==='redis_settings')console.error('Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN together. Use the HTTPS REST endpoint and write token.');
   else if(e.message==='bad_model')console.error('Set GEMINI_MODEL to one of '+MODELS.join(', ')+', or remove that optional setting.');
   else if(e.code==='ERR_MODULE_NOT_FOUND')console.error('Check your extraction. For a standalone install, open the mira-v2 folder and run npm ci.');
   else console.error('Check the project folder and the required .env settings in README.md.');

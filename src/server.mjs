@@ -8,6 +8,7 @@ import {WebSocketServer, WebSocket} from 'ws';
 import {actor} from './actor.mjs';
 import {callerKey,openMemory} from './memory.mjs';
 import {connectCall} from './relay.mjs';
+import {redisConfig,remoteMemory} from './remote-memory.mjs';
 import {sound} from './sounds.mjs';
 import {bundle} from '../scripts/build.mjs';
 
@@ -16,13 +17,15 @@ function equals(a,b) {
   return left.length===right.length && timingSafeEqual(left,right);
 }
 export function settings(env=process.env) {
-  const origin=(env.PUBLIC_ORIGIN || '').replace(/\/$/,'');
+  const origin=(env.PUBLIC_ORIGIN || env.RENDER_EXTERNAL_URL || '').trim().replace(/\/$/,'');
   if(origin && (!/^https:\/\/[a-z0-9.-]+(?::\d{1,5})?$/.test(origin) || new URL(origin).origin!==origin))
     throw Error('PUBLIC_ORIGIN must be a lowercase public HTTPS origin without a path.');
   const ready=Boolean(origin && /^AC[0-9a-f]{32}$/i.test(env.TWILIO_ACCOUNT_SID || '') &&
       env.TWILIO_AUTH_TOKEN && env.GEMINI_API_KEY && env.MEMORY_SECRET?.length>=32);
   if(env.NODE_ENV==='production' && !ready) throw Error('Missing live settings. See .env.example.');
-  return {origin,ready,account:env.TWILIO_ACCOUNT_SID,token:env.TWILIO_AUTH_TOKEN,
+  const redis=redisConfig(env);
+  if(env.RENDER==='true' && !redis && ready) throw Error('redis_settings');
+  return {origin,ready,redis,account:env.TWILIO_ACCOUNT_SID,token:env.TWILIO_AUTH_TOKEN,
     secret:env.MEMORY_SECRET,monitor:env.MONITOR_KEY,db:env.MEMORY_DB||'data/tickets.db',
     model:env.GEMINI_MODEL || 'gemini-3.5-flash-lite',apiKey:env.GEMINI_API_KEY};
 }
@@ -40,13 +43,16 @@ function twiml(origin,ticket){
 }
 const stamp=()=>randomBytes(18).toString('base64url');
 export function createApp(cfg=settings(),options={}){
-  const page=bundle(true);
+  const page=bundle(Boolean(cfg.ready && cfg.monitor?.length>=24));
   const effects=new Map(['bell','train','release','ring','clock'].map(n=>['/sounds/'+n+'.wav',sound(n)]));
   const active=new Set(),tickets=new Map(),recent=[], relay=new WebSocketServer({noServer:true,maxPayload:32768,perMessageDeflate:false});
   let memory;
   if(cfg.ready) {
-    if(cfg.db!==':memory:') mkdirSync(dirname(cfg.db),{recursive:true,mode:0o700});
-    memory=openMemory(cfg.db);
+    if(cfg.redis) memory=remoteMemory(cfg.redis,options.redisClient);
+    else {
+      if(cfg.db!==':memory:') mkdirSync(dirname(cfg.db),{recursive:true,mode:0o700});
+      memory=openMemory(cfg.db);
+    }
   }
   const improv=options.act || (cfg.ready ? actor(cfg) : undefined);
   const validate=(sig,url,params={})=> {
@@ -64,9 +70,10 @@ export function createApp(cfg=settings(),options={}){
     res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob: 'self'; img-src data: 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     const reply=(status,data,type='text/plain')=>{res.writeHead(status,{'Content-Type':type});res.end(data);};
     try {
+      if(req.url==='/health' && (req.method==='GET'||req.method==='HEAD'))
+        return reply(200,JSON.stringify({mode:cfg.ready?'configured':'rehearsal'}),'application/json');
       if(req.method==='GET'){
         if(req.url==='/') return reply(200,page,'text/html; charset=utf-8');
-        if(req.url==='/health') return reply(200,JSON.stringify({mode:cfg.ready?'configured':'rehearsal'}),'application/json');
         if(effects.has(req.url)) return reply(200,effects.get(req.url),'audio/wav');
         if(req.url==='/events'){
           if(!cfg.monitor || cfg.monitor.length<24 || !equals(req.headers.authorization||'','Bearer '+cfg.monitor)) return reply(401,'Unauthorized');
@@ -126,7 +133,7 @@ export function createApp(cfg=settings(),options={}){
             m.accountSid!==cfg.account || active.has(m.callSid) || active.size>=8) return ws.close(1008,'Invalid session');
           tickets.delete(ticket);active.add(sid=m.callSid);clearTimeout(timeout);
           call=connectCall({send,origin:cfg.origin,act:improv,memory,key:row.key,report:ev=>report(id,ev)});
-          call.start();
+          await call.start();
         } catch {ws.close(1008,'Invalid message');}
       });
     });
