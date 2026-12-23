@@ -1,46 +1,81 @@
 # The Night Operator
 
-[MIT license](LICENSE) · Track 2 · A telephone play for one caller
+**A telephone play for one caller** · Twilio Voice AI Hackathon · Track 2, The Voice-First NPC · [MIT](LICENSE)
 
-The bell rings at midnight. Mira forgets the last minute of her shift. Give her a word to write on her hand. Interrupt her countdown with that word and she can tell you where you stopped her. Leave on the last train or answer the phone at the desk. With permission, Mira will remember the choice when you call back.
+> Night desk. Mira speaking. Wait. Why have I written marigold on my hand?
 
-## Start from an existing installation
+A station operator forgets you every time the bell rings. The way out is to interrupt her. The number she reaches when you cut in follows her into the story. Your word becomes a melody that finds its way to the next morning.
 
-If you installed the earlier Night Operator project and have a working Gemini key, extract the ZIP into the original project folder. Leave your existing .env and node_modules in place. Open Command Prompt there.
+[Play the scripted rehearsal](https://the-night-operator.onrender.com/) · [Phone demo guide](docs/demo.md) · [ConversationRelay handler](src/relay.mjs) · [Story rules](src/story.mjs)
 
-```bat
-node mira-v2/start.mjs
+## Try the two calls
+
+The website has a **Pick up the phone** button for a scripted rehearsal. It runs in your browser. The full version takes an inbound phone call through Twilio. You can play it with the screen off. Use a fictional word, never personal information.
+
+1. Give Mira a word, such as **marigold**. After the bell, invent a reason for the ink on her hand. Try “Your brother put a pressed flower in the timetable so you'd remember him.”
+2. Speak **marigold** over the countdown, between five and two. In the browser, click **Interrupt** as she counts. Listen for four notes. If you miss the window, try again. **0** offers a keypad route without a timing requirement.
+3. Ask “What do you want?” Listen before you decide. **1** boards the train. **2** keeps Mira at the desk. If you interrupted at three, listen for seat three or extension three.
+4. At the desk, press **3** to connect the other phone. A Mira from a minute earlier asks if she ever gets out. Answer her. You can also skip this scene.
+5. To let the story end here, hang up. To hear tomorrow, press **9**, wait for confirmation and call back from the same visible number within 24 hours. In the web rehearsal, use **Hang up & call back** in the same tab. The four notes return in a different voice. Make a plan for her first morning to close the story and clear the ticket.
+
+During a phone call, **#** repeats the current line. **✱** clears the saved ticket and restarts. A withheld caller ID can play both routes without the save option.
+
+### Follow one real call
+
+On a configured phone server, open **Follow a live call**. During Mira's opening greeting, press **7** on the phone, then the six digits on your own board. **#** cancels pairing. The code expires after two minutes and works once. Use a fresh board for a second call. Pairing is optional.
+
+The board shows scenes, a reported interruption point, the route, the latest server turn time and whether the last AI attempt used Gemini or a local fallback. It cannot dial, hear audio or display caller IDs, words or transcripts. A separate random browser token reads the board. A code only attaches one call. The board expires after five minutes or a minute after disconnect. Closing it leaves the call running.
+
+## How a call works
+
+```mermaid
+sequenceDiagram
+  participant C as Caller
+  participant T as Twilio Voice
+  participant S as Node.js
+  participant G as Gemini
+  participant R as Redis
+  C->>T: Dial the station
+  T->>S: Signed POST /voice
+  S-->>T: Connect ConversationRelay with one-use ticket
+  T->>S: Signed WebSocket /relay and call setup
+  S->>R: Look up prior opt-in by keyed caller ID
+  S-->>T: Opening or morning scene
+  T-->>C: Speak as Mira
+  C->>T: Explain the ink
+  T->>S: Final transcript
+  S->>G: Scene and short caller turn
+  G-->>S: Structured reaction, subject to deadline
+  S-->>T: Reaction and countdown
+  C->>T: Interrupt with word
+  T->>S: Played fragment and final transcript
+  S-->>T: Four notes and choice
+  C->>T: Choose a route and press 9
+  T->>S: Keypad events
+  S->>R: Save word and route for 24 hours
+  R-->>S: Acknowledge write
+  S-->>T: Confirm ticket
 ```
 
-Open [the new voice rehearsal](http://127.0.0.1:3211) in desktop Chrome. Port 3210 belongs to the earlier version. The two browser versions keep separate tickets. No public tunnel or phone number is needed to rehearse locally. Keep port 3211 private.
+The webhook creates a one-use ticket bound to the Call SID. The WebSocket upgrade and setup must match. The caller's transcript supplies the word. A separate interruption event supplies the fragment that was actually spoken. Only the story engine can combine the two, advance time or authorize a save. A new speech fragment can cancel a pending reply, but only a final transcript or keypad action can advance the scene.
 
-## Start from this folder as a standalone repository
+Gemini improvises a line from the current scene, the caller's answer and a small set of cues. A scene can carry a detail like a compass into the next exchange. This detail stays within the call. Questions can pause the action, including on a return call. The same authored rules, local responses and generated 8 kHz sounds are available when a model misses the deadline. A deterministic choice of 24 four-note melodies lets a word sound familiar at dawn without saving an audio file or putting the word in a sound URL.
 
-Use Node 24 and run these commands inside mira-v2.
+## Run locally
+
+Use Node.js 24 and the `mira-render` branch. Start in the repository root.
 
 ```sh
 npm ci
-npm run setup
-```
-
-Add GEMINI_API_KEY to the generated .env locally. Keep it private. Then run the following.
-
-```sh
 npm test
-npm start
+npm run build
 ```
 
-The launcher reads .env from the current working directory. Environment variables take precedence. In either installation, Ctrl+C stops the server.
+Open `dist/Night-Operator.html` to run the scripted rehearsal offline. Tests use local sockets, signed fixtures, generated audio and simulated providers. They require no API keys and incur no call charges.
 
-## Rehearse
+For a private microphone rehearsal, run `npm run setup`, add a private `GEMINI_API_KEY` to the resulting `.env`, then run `npm start`. Open [the local studio](http://127.0.0.1:3211) in Chrome with headphones. Choose **Talk to Mira** or **Type instead**. The language defaults to English (India) and can be changed under **How to play**. Choose **Use mic** to resume after switching tabs or opening the other line. Keep port 3211 private. Stop with Ctrl+C.
 
-1. Use headphones. Click **Talk to Mira** and allow the microphone. Wait for **Listening**. The language defaults to English (India). You can change it under **How to play**. Switch back to **Use mic** after leaving the tab.
-2. Give her a word like “lantern”. After the bell, explain how the word got there. Try “It’s the only light that survives midnight.”
-3. Say “lantern” while she is counting, before one. Notice the number on the ticket. An interruption alone cannot win. The final recognition result must contain the word. For accessibility, 0 bypasses this challenge.
-4. Tell her to stay at the desk. Press 9 to remember your decision, then call back. On the next morning suggest making a second cup of tea for the woman who called at midnight.
-5. Try again with a different word and the train route. Use **Clear & restart** to erase an optional saved ticket.
-
-If the microphone is unavailable, choose **Type instead**. Your browser may use an online speech service. The app sends text to Gemini and keeps no audio recordings. Use fictional details and review [Gemini API terms](https://ai.google.dev/gemini-api/terms). Browser memory uses local storage. A saved ticket contains only a word, a route and an expiry. It is valid for up to a day. Completing the morning scene clears it.
+The studio reads `.env` from the current working directory and gives environment variables priority. Earlier installations with a parent `.env` can still run `node mira-v2/start.mjs` from the parent after updating the code. The browser may use an online speech service. The studio sends text to Gemini. Review the [Gemini API terms](https://ai.google.dev/gemini-api/terms). The studio uses browser storage for an optional 24-hour ticket. The public rehearsal uses tab memory that is lost on refresh. Neither shares tickets with the phone.
 
 ## Timing and diagnosis
 
@@ -48,7 +83,7 @@ When invoked from the original project folder, use `node mira-v2/start.mjs check
 
 The check, voice rehearsal and phone actor use the same 2,600 ms deadline from request start through validation of the JSON reply. Browser and phone timers also include local processing and may run slightly longer. Neither figure measures microphone, network audio or speech playback latency.
 
-The first word, countdown, timing check, keypad, saved ticket and route outcomes are game rules. Gemini supplies a short response to the explanation, interprets decisions and reacts to the morning plan. The browser footer shows the most recent AI attempt. A preemptible clock sound starts after 720 ms if a turn is still pending. A reply or a new input can cut it short. A late reply cannot take over another turn.
+The first word, countdown, timing check, keypad, saved ticket and route outcomes are game rules. Gemini supplies a short response to the explanation, interprets decisions and reacts to the morning plan. The browser footer shows the most recent AI attempt. A ticking clock starts after 720 ms if a turn is still pending. A reply or a new input can cut it short. A late reply cannot take over another turn.
 
 | What you see | Meaning and action |
 | --- | --- |
@@ -71,7 +106,7 @@ The local browser rehearsal cannot establish that a phone call works. For live v
 1. Configure GEMINI_API_KEY, PUBLIC_ORIGIN, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and MEMORY_SECRET in private deployment settings. Use a unique random memory secret at least 32 characters long. MONITOR_KEY is optional and should use a separate random value. PUBLIC_ORIGIN must be your exact lowercase HTTPS origin with no path or trailing slash. For SQLite, set MEMORY_DB to a file on a writable persistent volume. On Render follow the steps below.
 2. Run `node mira-v2/start.mjs phone` from the original project root or `npm run phone` inside this folder. The default port is 3000. Stop the previous service on that port first. The Dockerfile launches phone mode and needs runtime environment variables. Use a single running instance so that the webhook ticket and its WebSocket reach the same process.
 3. Serve the phone service through a public HTTPS origin supporting WebSockets. Configure the number to send incoming calls by HTTP POST to the /voice path. Check /health and /sounds/clock.wav. Health reports configuration only. A successful live call is the acceptance test.
-4. Call from a phone and test the timing using your voice. Press 9 to opt in, hang up and call again with the same caller ID. The optional **Live view** on the phone service uses MONITOR_KEY to display recent events. Keep keys and phone numbers out of screenshots.
+4. Call from a phone and test the timing using your voice. Press 9 to opt in, hang up and call again with the same caller ID. Use **Follow a live call** for a single paired call. An optional administrator view requires MONITOR_KEY and can show events from multiple calls. Keep keys and phone numbers out of screenshots.
 5. For a demo, show the actual phone call early. Demonstrate the spoken interruption, the caller’s decision and the return scene. Show an AI response in the event view. Clearly identify any fallback. Keep the submitted public video under three minutes.
 
 ## Render deployment
@@ -93,12 +128,16 @@ The public health endpoint supports GET and HEAD and makes no calls to paid APIs
 
 On Render, the database stores a keyed caller identifier, fictional word and ending only after a caller opts in. Redis expires each record after 24 hours, even while the service sleeps. The server waits for a write acknowledgement before confirming a save. If a lookup fails the story can continue without offering to save. A phone caller can press star to clear the ticket. The browser rehearsal has separate memory.
 
-For monitoring, use an HTTPS keyword check of `/health` alerting when `configured` is absent. Only turn this on for a configured phone deployment. Free hosting can sleep. Frequent checks consume the workspace's shared free hours. Confirm remaining hours and usage by other services before enabling regular monitoring. A check cannot establish that a live conversation works.
+A configured Redis deployment also sends one read-only PING at startup. The log line `Upstash PING acknowledged.` confirms connectivity at that instant. Verify writes and erasure with the real call sequence above. Review Twilio, model and hosting logs and retention policies separately.
 
-## Architecture
+### Handling a sleeping host
 
-A signed Twilio POST creates a one-use ticket bound to the Call SID. The signed WebSocket upgrade and setup must match. The phone service verifies interruption timing using Twilio’s played fragment. The browser uses its own speech-start event and the current spoken number. Both transports share the same game and actor. [ConversationRelay messages](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages).
+A [free Render service](https://render.com/docs/free) can take longer to wake than the [Twilio voice webhook deadline](https://www.twilio.com/docs/usage/webhooks/webhooks-connection-overrides). Before dialing, open the site and wait for it to load. For reliable judging at unpredictable times, use a tested, always-ready host if available. Frequent checks consume shared free hours.
 
-The model cannot grant a successful interruption or save memory. The phone database uses a keyed caller identifier and deletes expired records. Withheld numbers cannot save. The monitor has no need for raw transcripts or caller numbers. Review hosting and provider logs separately. The browser rehearsal is loopback-only and uses a separate origin and memory store.
+An optional [front desk Function](twilio/platform.cjs) can give a sleeping service time to wake during an incoming call. Deploying this repository alone does **not** install it. It incurs answering time and may incur provider charges. Check your balance and rates first.
 
-Offline tests use mock model responses, local WebSockets, signed test fixtures and generated audio. Run `npm test` inside this folder. For an offline scripted copy without microphone or Gemini, run `npm run build` and open the resulting dist/Night-Operator.html.
+1. In Twilio Functions, create a **Protected** Function at `/platform` using the Node 22 or 24 runtime. Copy the Function file into its editor. Set the Function environment variable `STATION_ORIGIN` to your exact public HTTPS server origin. Keep the default Twilio helper library available.
+2. Deploy the Function and configure the number's inbound voice webhook to POST to its HTTPS URL instead of directly to the app. A warm service gets a fresh signed Twilio POST to `/voice`. A sleeping one gets bounded checks of `/health`, with short spoken station announcements during the wait. No caller data enters a readiness check. If the service remains unavailable, the line closes after at most five waits.
+3. Test both a cold and a warm call, then redial to verify the original caller ID reaches the service. A delay or failed handoff is still possible. Restore the direct webhook if using an always-ready host.
+
+[Twilio ConversationRelay messages](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages) · [TwiML Redirect](https://www.twilio.com/docs/voice/twiml/redirect) · [Functions runtime](https://www.twilio.com/docs/serverless/functions-assets/functions/invocation)

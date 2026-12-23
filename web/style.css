@@ -85,3 +85,41 @@ dialog p{margin:16px 0;color:#ced9e5;font-size:15px}
  .chip,.primary{font-size:14px;padding:10px 13px}.small{font-size:12px}footer{min-height:53px}#mode{font-size:10px;max-width:60%}#reset{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* Morning changes the sky, light and hands of the same station clock. */
+#sunrise,.morning #stars,.train #mira,.morning #moon{opacity:0}
+.morning #sunrise{opacity:1}
+#sunrise,#stars,#mira,#hourHand,#sky stop{transition:all 1.1s ease}
+.morning #sky stop:nth-child(1){stop-color:#496e91}
+.morning #sky stop:nth-child(2){stop-color:#efac8c}
+.morning #sky stop:nth-child(3){stop-color:#ffe4a5}
+.morning .poster>svg{filter:none}
+.crossed #sky stop:nth-child(2){stop-color:#755076}
+#stubMark{margin:7px 0 0 auto;width:fit-content;border:1.5px solid #9d392b;color:#8f3627;transform:rotate(-4deg);border-radius:4px;font:bold 13px var(--mono);padding:4px 8px;text-transform:uppercase;letter-spacing:1px}
+#boardButtons,.meters,#path{display:flex;align-items:center}
+#boardButtons{margin-top:14px;gap:18px}
+#exitBoard{color:#cbd9e7;text-decoration:underline;text-underline-offset:4px}
+#pin{font:600 clamp(27px,4vw,44px) var(--mono);color:var(--gold);letter-spacing:.15em}
+#path{list-style:none;padding:0;margin:12px 0 22px;gap:0}
+#path li{color:#92a6bf;flex:1;position:relative;padding:18px 0 0;font-size:12px}
+#path li:before{content:'';position:absolute;top:3px;height:2px;width:100%;background:#38485c}
+#path li:last-child:before{display:none}
+#path li:after{content:'';position:absolute;left:0;top:0;width:8px;height:8px;border-radius:50%;background:#7289a2}
+#path li.passed:before,#path li.passed:after,#path li.now:after{background:var(--gold)}
+#path li.now{color:var(--gold);font-weight:bold}
+#path li.now:after{box-shadow:0 0 0 5px #ffcb812b}
+.meters{align-items:start;border-block:1px solid #324456;padding:13px 0;gap:10px}
+.meters>div{flex:1}
+.meters small{color:var(--muted);font-weight:400}
+.meters b{display:block;font:normal clamp(15px,1.65vw,21px) Georgia,serif;margin-top:5px}
+body.onBoard .over#label{color:#8bdabf}
+body.onBoard #line{font-size:clamp(24px,3vw,36px);margin:15px 0 19px}
+@media(max-width:700px){
+ .ticket{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .ticket #stubMark{grid-column:1/-1;justify-self:center;transform:rotate(-2deg)}
+ .ink,.stub{min-width:0}
+ #stubMark{font-size:10px;margin:2px 0;padding:3px}
+ .meters small{letter-spacing:0;font-size:9px}
+ #path li{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){#sunrise,#stars,#mira,#hourHand,#sky stop{transition:none}}

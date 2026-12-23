@@ -109,7 +109,10 @@ test('a late actor can never replace the local ending or erase the ticket twice'
   });
   call.start();
   await call.receive(speech(plan));
-  const tick=out.find(m=>m.type==='play');
+  const cues=out.filter(m=>m.type==='play');
+  assert.equal(cues.length,2);
+  assert.match(cues[0].source,/\/sounds\/dawn-\d+\.wav$/);
+  const tick=cues[1];
   assert.equal(tick.source,'https://station.example/sounds/clock.wav');
   assert.equal(tick.preemptible,true);assert.ok(tick.interruptible);
   assert.match(out.at(-1).token,/two cups/);assert.equal(erasures,1);

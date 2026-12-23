@@ -62,11 +62,15 @@ async function main(){
     if(!cfg.ready)throw Error('phone_settings');
     const port=Number(env.PORT||3000);
     const host=env.RENDER==='true' ? '0.0.0.0' : (env.HOST||'127.0.0.1');
-    serve(createApp(cfg,{act}),port,host,'Twilio webhook on port '+port+'. Memory backend: '+(cfg.redis?'Upstash':'SQLite')+'. Verify the phone connection with a live call.');
+    const app=createApp(cfg,{act});
+    // One non-blocking, read-only connectivity check. Never pass secrets or error bodies to logs.
+    if(cfg.redis)app.checkMemory().then(ok=>console.log(ok?'Upstash PING acknowledged.':'Upstash PING unexpected.'),
+      ()=>console.warn('Upstash PING unavailable. Check connectivity before testing return calls.'));
+    serve(app,port,host,'Twilio webhook on port '+port+'. Memory backend: '+(cfg.redis?'Upstash':'SQLite')+'. Verify the phone connection with a live call.');
     return;
   }
   const {createStudio}=await import('./voice.mjs');
-  serve(createStudio({act}),3211,'127.0.0.1','Mira v2 ready. Open http://127.0.0.1:3211 in Chrome. Local rehearsal only. Ctrl+C stops it.');
+  serve(createStudio({act}),3211,'127.0.0.1','Mira v3 ready. Open http://127.0.0.1:3211 in Chrome. Local rehearsal only. Ctrl+C stops it.');
 }
 main().catch(e=>{
   if(e.message==='wrong_key')console.error('Check GEMINI_API_KEY in the .env in your current project directory. Never paste the key into chat.');

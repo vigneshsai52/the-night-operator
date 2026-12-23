@@ -125,3 +125,12 @@ test('remote read has a deadline and rejects unexpected story data',async()=>{
   } finally {clearTimeout(hold);}
   await assert.rejects(service(async()=>Response.json({result:'{"word":"<say>","route":"desk"}'})).get(key));
 });
+
+test('startup connectivity check issues only PING and never touches a caller record',async()=>{
+  const log=[];
+  const store=service(async(url,opt)=>{
+    log.push(JSON.parse(opt.body));
+    return Response.json({result:'PONG'});
+  });
+  assert.equal(await store.ping(),true);assert.deepEqual(log,[['PING']]);
+});

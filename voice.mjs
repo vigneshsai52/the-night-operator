@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {WebSocketServer, WebSocket} from 'ws';
 import {connectCall} from './src/relay.mjs';
 import {validWord} from './src/story.mjs';
-import {sound} from './src/sounds.mjs';
+import {sound,cues} from './src/sounds.mjs';
 export {loadActor} from './src/actor.mjs';
 
 const host = '127.0.0.1';
@@ -23,7 +23,7 @@ export function readTicket(t, now=Date.now()) {
 export function fromBrowser(input) {
   if (input.type==='cut' && marks.includes(input.mark))
     return {type:'interrupt',utteranceUntilInterrupt:marks.slice(0,marks.indexOf(input.mark)+1).join('. ')+'.'};
-  if (input.type==='key' && typeof input.digit==='string' && /^[0129*#]$/.test(input.digit))
+  if (input.type==='key' && typeof input.digit==='string' && /^[01239*#]$/.test(input.digit))
     return {type:'dtmf',digit:input.digit};
   if (input.type==='answer' && typeof input.speech==='string' && input.speech.trim())
     return {type:'prompt',voicePrompt:input.speech.trim().slice(0,240),last:true};
@@ -37,7 +37,7 @@ export function createStudio({act, idleMs=45000, maxMs=480000}={}) {
     ['/voice.css',['text/css; charset=utf-8',file('web/style.css')+'\n'+file('voice/voice.css')]],
     ['/voice.js',['text/javascript; charset=utf-8',file('voice/voice.js')]]
   ]);
-  for(const name of ['bell','train','release','ring','clock'])
+  for(const name of cues)
     assets.set('/sounds/'+name+'.wav',['audio/wav',sound(name)]);
   const wss=new WebSocketServer({noServer:true,maxPayload:2048,perMessageDeflate:false});
   const address=()=>host+':'+server.address().port;
@@ -75,7 +75,7 @@ export function createStudio({act, idleMs=45000, maxMs=480000}={}) {
     return act(...args);
   };
   wss.on('connection',ws=>{
-    let call, saved, ticketChange, stage, word='', line='', cue='', activity=0;
+    let call, callBridged=false, saved, ticketChange, stage, word='', line='', cue='', activity=0;
     const timer=setTimeout(()=>ws.terminate(),7000);
     ws.on('close',()=>{clearTimeout(timer);call?.close()});
     ws.on('error',()=>ws.terminate());
@@ -98,8 +98,10 @@ export function createStudio({act, idleMs=45000, maxMs=480000}={}) {
     function report(event) {
       if(!line || event.event==='interrupt' || event.event==='disconnected')return;
       stage=event.stage;
+      if(stage==='echo') callBridged=true;
+      if(stage==='word') callBridged=false;
       emit({type:'scene',stage,word,line,cue,route:event.route,misses:event.misses,
-        source:event.source,serverMs:event.serverMs,reason:event.reason,model:event.model,ticketChange});
+        bridged:Boolean(callBridged),source:event.source,serverMs:event.serverMs,reason:event.reason,model:event.model,ticketChange});
       cue='';line='';ticketChange=undefined;
     }
     ws.on('message',async(data,binary)=>{

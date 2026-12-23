@@ -1,3 +1,4 @@
+import {tuneName} from './sounds.mjs';
 import {reason,MODELS} from './actor.mjs';
 import {begin, clean, needsAI, play, reminder} from './story.mjs';
 
@@ -5,7 +6,11 @@ export function countMark(fragment) {
   const text=String(fragment||'').replace(/<[^>]*>/g,' ').toLowerCase();
   const heard=text.split(/press (?:zero|0)/).at(-1);
   if (/as i count down/.test(heard)) return '';
-  const marks=heard.match(/\b(five|four|three|two|one|[1-5])\b/g);
+  // Only a countdown at the end of the *played* fragment can arm a cut.
+  // An improvised sentence such as "I made two cups" provides no evidence.
+  const suffix=heard.match(/(?:^|[.!?,:;]\s*|^\s*)((?:(?:five|four|three|two|one|[1-5])\b[\s.!?,…-]*)+)$/)?.[1];
+  const marks=suffix?.match(/\b(five|four|three|two|one|[1-5])\b/g);
+  if (marks && marks.length>1 && !['five','5'].includes(marks[0])) return '';
   const last=marks?.at(-1);
   if (!last || last==='one'||last==='1') return '';
   return ['','','two','three','four','five'][last] || last;
@@ -16,10 +21,11 @@ export function spokenText(line) {
   return line.replace(/[<>&]/g,' ').replace(/Five\. Four\. Three\. Two\. One\.$/,
     ['Five.','Four.','Three.','Two.','One.'].join(' <break time="700ms"/> '));
 }
-export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.now,
+export function connectCall({send,origin,act,memory,key,pair,report=()=>{},now=Date.now,
   maxMs=240000, idleMs=14500, maxTurns=28, cueDelayMs=720}) {
   let state, job, cutAt=null, mark, timer, closed=false, turns=0, nudged=false, failures=0;
   let remember=Boolean(key && memory), loading=null, changing=false;
+  let pairing=null,paired=false,pairAttempts=0;
   const hardStop = setTimeout(finish,maxMs);
   hardStop.unref?.();
   function cancel(){
@@ -49,23 +55,25 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
     if(state.word!==previous?.word && (state.word || previous?.word)){
       send({type:'hints',hints:[state.word,'Mira','train','desk'].filter(Boolean).join(',')});
     }
+    if(sound==='release') sound=tuneName(state);
     if(sound) send({type:'play',source:origin+'/sounds/'+sound+'.wav',loop:1,interruptible:true,preemptible:false});
     send({type:'text',token:spokenText(state.line),last:true,interruptible:true,preemptible:false});
-    report({event,stage:state.stage,route:state.route,misses:state.misses,...details});
+    report({event,stage:state.stage,route:state.route,misses:state.misses,
+      ...(state.mark ? {stoppedAt:state.mark} : {}),...details});
     // Budget for TTS, pauses and any short effect before starting the silence grace period.
     const playback = Math.ceil(state.line.split(/\s+/).length*450)+(sound?1600:0)+(state.stage==='count'?3000:0);
     if(state.stage==='done') schedule(playback+1800,finish);
-    else schedule(playback+idleMs,onSilent);
+    else schedule(playback+(state.stage==='count'?Math.min(4200,idleMs):idleMs),onSilent);
   }
   function onSilent(){
     if(closed) return;
     if(nudged) return deliver({...state,stage:'done',line:"The line's gone quiet. I'll be here if you ring back."},'','timeout');
     nudged=true;
-    deliver(reminder(state),state.stage==='count'?'bell':'','nudge');
+    deliver(reminder(state,remember),state.stage==='count'?'bell':'','nudge');
   }
   function start() {
     const welcome = saved => {
-      if(!closed) deliver(begin(saved),'',saved?'return call':'connected');
+      if(!closed) deliver(begin(saved),saved?tuneName({morning:true,word:saved.word}):'',saved?'return call':'connected');
     };
     const offline = () => {
       remember=false;
@@ -78,6 +86,30 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
       loading=saved.then(welcome,offline).finally(()=>{loading=null;});
       return loading;
     } catch {offline();}
+  }
+  function pairDigit(digit){
+    if(!pair || paired || !['word','return'].includes(state.stage))return false;
+    if(pairing===null && (digit!=='7' || pairAttempts>=3))return false;
+    cancel();
+    if(pairing===null){
+      pairing='';pairAttempts++;
+      send({type:'text',token:'Enter the six digits on your board, or press pound to cancel.',last:true,interruptible:true});
+    } else if(digit==='#'){
+      pairing=null;
+      deliver(state,'','resumed');
+      return true;
+    } else {
+      pairing+=digit;
+      if(pairing.length===6){
+        paired=pair(pairing);
+        pairing=null;
+        const lead=paired?'Board connected. ':'That board is unavailable. ';
+        deliver({...state,line:lead+state.line.replace(/^(?:Board connected|That board is unavailable)\. /,'')},'',paired?'paired':'resumed');
+        return true;
+      }
+    }
+    schedule(14000,()=>{pairing=null;deliver(state,'','resumed');});
+    return true;
   }
   async function receive(m){
     if(loading) await loading;
@@ -93,6 +125,9 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
       return;
     }
     if(state.stage==='done' && !revoke) return;
+    if(revoke)pairing=null;
+    if(!revoke && m.type==='dtmf' && typeof m.digit==='string' && /^[0-9#]$/.test(m.digit) && pairDigit(m.digit))return;
+    if(pairing!==null)return;
     if(m.type==='interrupt'){
       cancel();
       mark=state.stage==='count' ? countMark(m.utteranceUntilInterrupt) : '';
@@ -103,6 +138,11 @@ export function connectCall({send,origin,act,memory,key,report=()=>{},now=Date.n
     }
     const e={};
     if(m.type==='prompt'){
+      // New speech can cancel a pending improv. Only a final can score,
+      // change the story, spend a model request or change persisted memory.
+      if(m.last===false && job && typeof m.voicePrompt==='string' && m.voicePrompt.trim()){
+        cancel();schedule(idleMs,onSilent);
+      }
       if(m.last!==true || typeof m.voicePrompt!=='string' || !m.voicePrompt.trim()) return;
       e.speech=m.voicePrompt.trim().slice(0,300);
       e.cut=cutAt!==null && now()-cutAt<9000;

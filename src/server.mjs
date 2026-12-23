@@ -9,7 +9,8 @@ import {actor} from './actor.mjs';
 import {callerKey,openMemory} from './memory.mjs';
 import {connectCall} from './relay.mjs';
 import {redisConfig,remoteMemory} from './remote-memory.mjs';
-import {sound} from './sounds.mjs';
+import {sound,cues} from './sounds.mjs';
+import {createBoards} from './board.mjs';
 import {bundle} from '../scripts/build.mjs';
 
 function equals(a,b) {
@@ -35,7 +36,7 @@ function twiml(origin,ticket){
     url:origin.replace(/^https:/,'wss:')+'/relay', language:'en-US',
     ttsProvider:'Amazon',voice:'Joanna-Neural',transcriptionProvider:'Deepgram',speechModel:'nova-3-general',
     dtmfDetection:true,interruptible:'any',reportInputDuringAgentSpeech:'any',preemptible:false,
-    partialPrompts:false, hints:'Mira,lantern,paper boat,train,desk',profanityFilter:true
+    partialPrompts:true,partialPromptOnHangup:false, hints:'Mira,lantern,paper boat,train,desk',profanityFilter:true
   });
   relay.parameter({name:'ticket',value:ticket});
   response.hangup();
@@ -43,8 +44,9 @@ function twiml(origin,ticket){
 }
 const stamp=()=>randomBytes(18).toString('base64url');
 export function createApp(cfg=settings(),options={}){
-  const page=bundle(Boolean(cfg.ready && cfg.monitor?.length>=24));
-  const effects=new Map(['bell','train','release','ring','clock'].map(n=>['/sounds/'+n+'.wav',sound(n)]));
+  const page=bundle(Boolean(cfg.ready && cfg.monitor?.length>=24),cfg.ready);
+  const boards=createBoards();
+  const effects=new Map(cues.map(n=>['/sounds/'+n+'.wav',n]));
   const active=new Set(),tickets=new Map(),recent=[], relay=new WebSocketServer({noServer:true,maxPayload:32768,perMessageDeflate:false});
   let memory;
   if(cfg.ready) {
@@ -60,6 +62,7 @@ export function createApp(cfg=settings(),options={}){
     try{return twilio.validateRequest(cfg.token,sig,url,params);} catch {return false;}
   };
   function report(id,ev) {
+    boards.record(id,ev);
     recent.push({at:Date.now(),id,...ev});
     if (recent.length>72) recent.shift();
   }
@@ -72,9 +75,25 @@ export function createApp(cfg=settings(),options={}){
     try {
       if(req.url==='/health' && (req.method==='GET'||req.method==='HEAD'))
         return reply(200,JSON.stringify({mode:cfg.ready?'configured':'rehearsal'}),'application/json');
+      if(cfg.ready && req.url==='/board'){
+        const token=/^Bearer ([a-zA-Z0-9_-]{32})$/.exec(req.headers.authorization||'')?.[1];
+        if(req.method==='GET'){
+          const board=boards.read(token);
+          return board?reply(200,JSON.stringify(board),'application/json'):reply(401,'Board expired');
+        }
+        if(req.headers.origin!==cfg.origin || req.headers['x-night-board']!=='1')return reply(403,'Forbidden');
+        if(req.method==='DELETE'){boards.close(token);return reply(204,'');}
+        if(req.method!=='POST')return reply(405,'Method not allowed');
+        const board=boards.create();
+        return board?reply(201,JSON.stringify(board),'application/json'):reply(429,'Boards busy');
+      }
       if(req.method==='GET'){
         if(req.url==='/') return reply(200,page,'text/html; charset=utf-8');
-        if(effects.has(req.url)) return reply(200,effects.get(req.url),'audio/wav');
+        if(effects.has(req.url)){
+          const cue=effects.get(req.url);
+          if(typeof cue==='string')effects.set(req.url,sound(cue));
+          return reply(200,effects.get(req.url),'audio/wav');
+        }
         if(req.url==='/events'){
           if(!cfg.monitor || cfg.monitor.length<24 || !equals(req.headers.authorization||'','Bearer '+cfg.monitor)) return reply(401,'Unauthorized');
           return reply(200,JSON.stringify(recent.filter(e=>Date.now()-e.at<300000)),'application/json');
@@ -104,7 +123,7 @@ export function createApp(cfg=settings(),options={}){
     } catch {return reply(400,'Bad request');}
   });
   server.requestTimeout=15000;
-  const sweep=setInterval(()=>{for(const [id,row] of tickets) if(row.expires<Date.now()) tickets.delete(id);},15000);
+  const sweep=setInterval(()=>{boards.sweep();for(const [id,row] of tickets) if(row.expires<Date.now()) tickets.delete(id);},15000);
   sweep.unref();
   server.on('upgrade',(req,socket,head)=>{
     const sig=req.headers['x-twilio-signature'];
@@ -116,7 +135,7 @@ export function createApp(cfg=settings(),options={}){
     relay.handleUpgrade(req,socket,head,ws=>{
       let call, sid;
       const timeout=setTimeout(()=>ws.terminate(),8000);
-      const id=stamp().slice(0,6);
+      const id=stamp().slice(0,16);
       const send=m=>{
         if(ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify(m));
         if(m.type==='end') setTimeout(()=>ws.close(),2500).unref();
@@ -132,14 +151,14 @@ export function createApp(cfg=settings(),options={}){
           if(m.type!=='setup' || !row || row.expires<Date.now() || row.sid!==m.callSid ||
             m.accountSid!==cfg.account || active.has(m.callSid) || active.size>=8) return ws.close(1008,'Invalid session');
           tickets.delete(ticket);active.add(sid=m.callSid);clearTimeout(timeout);
-          call=connectCall({send,origin:cfg.origin,act:improv,memory,key:row.key,report:ev=>report(id,ev)});
+          call=connectCall({send,origin:cfg.origin,act:improv,memory,key:row.key,pair:code=>boards.connect(code,id),report:ev=>report(id,ev)});
           await call.start();
         } catch {ws.close(1008,'Invalid message');}
       });
     });
   });
   server.on('close',()=>{clearInterval(sweep);memory?.close();});
-  return {server,stop(){ for(const ws of relay.clients) ws.terminate(); relay.close();server.close(); }};
+  return {server,checkMemory:()=>memory?.ping?.(),stop(){ for(const ws of relay.clients) ws.terminate(); relay.close();server.close(); }};
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
   const cfg=settings();

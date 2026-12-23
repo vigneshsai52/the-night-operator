@@ -39,6 +39,7 @@ export function remoteMemory({url,token},{request=fetch,timeout=1400}={}) {
     return pending.finally(()=>{if(writes.get(key)===pending) writes.delete(key);});
   }
   return {
+    async ping(){return await command(['PING'])==='PONG';},
     async get(key) {
       if(!key) return null;
       if(writes.has(key)) await writes.get(key).catch(()=>{});

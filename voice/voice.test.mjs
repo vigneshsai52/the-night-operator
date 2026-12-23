@@ -120,3 +120,19 @@ test('a disconnect aborts the unfinished actor',async t=>{
   await ready.promise;c.w.close();
   assert.equal(await ended.promise,'closed');
 });
+test('the private rehearsal carries the crossed line, the four notes and a question on redial',async t=>{
+  const {call}=await setup(t,async()=>{throw Error('http_503')});
+  const c=await call();await c.answer('compass');await c.answer('Your brother left you this.');
+  c.send({type:'cut',mark:'four'});
+  const choice=await c.answer('compass');
+  assert.match(choice.cue,/ink-\d+.wav/);
+  const desk=await c.key('2');assert.equal(desk.bridged,false);
+  const other=await c.key('3');assert.equal(other.stage,'echo');assert.equal(other.cue,'/sounds/crossing.wav');
+  const reply=await c.answer('Have tea');assert.equal(reply.bridged,true);assert.equal(reply.stage,'ending');
+  const {ticketChange}=await c.key('9');c.w.close();
+  const morning=await call(ticketChange);
+  assert.equal(morning.first.cue,choice.cue.replace('/ink-','/dawn-'));
+  assert.equal((await morning.answer('Do you remember me?')).stage,'return');
+  assert.equal((await morning.answer('Have some tea')).ticketChange,null);
+  morning.w.close();
+});

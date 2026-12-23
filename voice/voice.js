@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const Recognition=window.SpeechRecognition || window.webkitSpeechRecognition;
 const synth=window.speechSynthesis;
 const scenes={word:'The night desk',story:'The first bell',count:'Break the loop',choice:'The last train',
-  ending:'One minute past',return:'The next morning',done:'Line closed'};
+  ending:'One minute past',echo:'The other line',return:'The next morning',done:'Line closed'};
 const numbers=['five','four','three','two','one'];
 const memoryKey='night-operator.voice.ticket.v1';
 const initial=$('line').textContent;
@@ -56,9 +56,11 @@ function updateTicket(scene,word,misses,stamp=''){
   $('stamp').textContent=stamp;
   $('stamp').hidden=!stamp;
   const morning=scene==='return'||(scene==='done'&&$('time').textContent==='06:01');
+  if(morning && scene==='done')$('word').textContent='—';
   const after=['choice','ending','done'].includes(scene);
-  $('time').textContent=morning?'06:01':scene==='choice'?'00:00':after?'00:01':'23:59';
-  $('minuteHand').setAttribute('transform','rotate('+(morning||after?(scene==='choice'?0:6):-6)+')');
+  $('time').textContent=morning?'06:01':['choice','echo'].includes(scene)?'00:00':after?'00:01':'23:59';
+  $('minuteHand').setAttribute('transform','rotate('+({'06:01':6,'00:01':6,'00:00':0,'23:59':-6})[$('time').textContent]+')');
+  $('hourHand').setAttribute('transform','rotate('+(morning?180:0)+')');
   document.body.classList.toggle('morning',morning);
   document.body.classList.toggle('train',turn?.route==='train');
 }
@@ -83,7 +85,7 @@ function audioOn(){
     if(!speaker||!window.AudioContext)return;
     ctx??=new AudioContext();
     ctx.resume().catch(()=>{});
-    for(const cue of ['train','bell','ring','release','clock']){
+    for(const cue of ['train','bell','ring','release','clock','crossing']){
       const path='/sounds/'+cue+'.wav';
       buffers[path]??=fetch(path).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null);
     }
@@ -107,12 +109,15 @@ function stopBed(){
   if(rain){rain.stop();rain.disconnect();rain=null}
 }
 async function cue(source,n){
-  if(!speaker||!ctx||!buffers[source])return;
+  if(!speaker||!ctx)return;
+  if(/^\/sounds\/(?:ink|dawn)-\d{1,2}\.wav$/.test(source))
+    buffers[source]??=fetch(source).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null);
+  if(!buffers[source])return;
   const buf=await buffers[source];
   if(!speaker || !buf || n!==edition)return;
   effect=ctx.createBufferSource();effect.buffer=buf;
   effect.connect(ctx.destination);effect.start();
-  await pause(source.includes('bell')?840:620);
+  await pause(/ink-|dawn-/.test(source)?970:source.includes('bell')?840:620);
 }
 function speak(text,n,started){
   if(n!==edition || onset)return Promise.resolve();
@@ -265,8 +270,10 @@ function buildActions(stage){
     key('1','1 · Board the train');key('2','2 · Stay at the desk');
   }
   if(stage==='ending'){
+    if(turn.route==='desk' && !turn.bridged)key('3','3 · Connect the other line',true);
     key('9','9 · Remember me',true);action('Let it go',()=>hangUp());
   }
+  if(stage==='echo')action('You make it to morning',()=>reply({type:'answer',speech:'Yes. You make it to morning. Save a cup of tea for me.'}));
   if(stage==='return')action('Go see the sea',()=>reply({type:'answer',speech:'Take your first morning off and go see the sea.'}));
   if(stage==='done'){
     action(ticket()?'Call back':'Play again',()=>start(capture),true);
@@ -315,7 +322,7 @@ async function countdown(n){
   }
 }
 function adapt(m){
-  let line=m.line.replace('Press nine to save our word for a day, then call back from this number.',
+  let line=m.line.replace('Press nine to save our word and choice for a day. Call back from this number.',
     'Tap nine to save our word for a day, then call back in this browser.');
   if(m.stage==='count')line=line.replace(/ Five\. Four\. Three\. Two\. One\.$/,'');
   return line;
@@ -351,6 +358,7 @@ async function scene(m){
     count:'Cut in with your word before one. Tap the button or press 0 for an easier route.',
     choice:'Tell her why she should leave or stay. You can change your mind mid-sentence.',
     ending:'Saving keeps only your word and choice in this browser for up to 24 hours.',
+    echo:'Speak to the Mira who is still at midnight. Tell her what happens next.',
     return:'This is the morning you gave her. Answer to close the story and erase the ticket.',
     done:ticket()?'Call back here to hear what happened after midnight.':'The line is quiet.'
   })[m.stage];
@@ -470,7 +478,7 @@ document.addEventListener('keydown',e=>{
   if(!turn||busy||e.repeat||e.altKey||e.ctrlKey||e.metaKey||$('help').open)return;
   if(e.target.tagName==='INPUT'&&($('utterance').value||e.key!=='0'))return;
   if(e.key==='*'){$('reset').click();return}
-  const valid={word:'0#',story:'0#',count:'0#',choice:'12#',ending:'9#',return:'0#'};
+  const valid={word:'0#',story:'0#',count:'0#',choice:'12#',ending:'39#',echo:'09#',return:'0#'};
   if(valid[turn.stage]?.includes(e.key)){e.preventDefault();reply({type:'key',digit:e.key})}
 });
 window.addEventListener('pagehide',()=>hangUp());

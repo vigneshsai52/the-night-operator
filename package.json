@@ -1,7 +1,7 @@
 {
   "name": "night-operator",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A time-loop radio play for a single telephone caller",
   "license": "MIT",
   "type": "module",
